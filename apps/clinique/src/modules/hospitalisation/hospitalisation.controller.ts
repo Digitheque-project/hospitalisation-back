@@ -223,10 +223,10 @@ export class HospitalisationController {
   @Permissions("hospitalisation:read")
   @ApiOperation({
     summary: "Lister les episodes actifs",
-    description: "Retourne les episodes actifs du service destination demande.",
+    description: "Retourne les episodes actifs du service destination demande (ou de tout le CHU sans serviceIdDest).",
   })
   @ApiQuery({ name: "chuId", required: true })
-  @ApiQuery({ name: "serviceIdDest", required: true })
+  @ApiQuery({ name: "serviceIdDest", required: false })
   @ApiQuery({ name: "limit", required: false })
   @ApiResponse({
     status: 200,
@@ -240,10 +240,13 @@ export class HospitalisationController {
     @Query("serviceIdDest") serviceIdDest?: string,
     @Query("limit", new DefaultValuePipe(50), ParseIntPipe) limit?: number,
   ) {
-    if (!chuId || !serviceIdDest) {
-      throw new BadRequestException("chuId et serviceIdDest obligatoires");
+    // Sans serviceIdDest : tous les séjours en cours du CHU — l'Accueil s'en
+    // sert pour ne pas afficher les rendez-vous des patients hospitalisés
+    // (29/11/2026).
+    if (!chuId) {
+      throw new BadRequestException("chuId obligatoire");
     }
-    return this.hospitalisationService.getActives(chuId, serviceIdDest, limit);
+    return this.hospitalisationService.getActives(chuId, serviceIdDest || undefined, Math.min(limit ?? 50, 1000));
   }
 
   @Get("archives")
