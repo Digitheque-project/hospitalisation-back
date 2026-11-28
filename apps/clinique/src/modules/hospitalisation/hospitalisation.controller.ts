@@ -392,8 +392,11 @@ export class HospitalisationController {
   })
   @ApiResponse({ status: 400, description: "serviceId et chuId obligatoires" })
   listEpisodes(@Query() query: HospitalisationEpisodeQuery) {
-    if (!query.serviceIdDest || !query.chuId) {
-      throw new BadRequestException("serviceId et chuId obligatoires");
+    // Avec un patient, le service devient facultatif : tous ses séjours, tous
+    // services confondus (parcours ORL → Chirurgie…), pour l'onglet
+    // Historique du dossier (29/11/2026).
+    if (!query.chuId || (!query.serviceIdDest && !query.patientId)) {
+      throw new BadRequestException("chuId et (serviceIdDest ou patientId) obligatoires");
     }
     return this.hospitalisationService.listEpisodes(query);
   }

@@ -251,9 +251,10 @@ export class CloseHospitalisationEpisodeDto {
 }
 ​
 export class HospitalisationEpisodeQuery {
-  @ApiProperty({ example: '75f995a2-40e9-4285-84e4-a72501d37bfd', description: 'Filtre obligatoire par service destination (concerne)' })
+  @ApiProperty({ example: '75f995a2-40e9-4285-84e4-a72501d37bfd', description: 'Filtre par service destination (facultatif si patientId est fourni)', required: false })
+  @IsOptional()
   @IsUUID()
-  serviceIdDest: string;
+  serviceIdDest?: string;
 ​
   @ApiProperty({ example: '1e5bbbb7-fa10-4d59-8848-2d0ce96a9394', description: 'Filtre obligatoire par CHU' })
   @IsUUID()

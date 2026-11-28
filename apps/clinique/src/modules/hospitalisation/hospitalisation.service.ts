@@ -288,7 +288,7 @@ export class HospitalisationService {
   async listEpisodes(query: HospitalisationEpisodeQuery): Promise<HospitalisationEpisodeEntity[]> {
 
     const where: FindOptionsWhere<HospitalisationEpisodeEntity> = {};
-    where.serviceIdDest = query.serviceIdDest;
+    if (query.serviceIdDest) where.serviceIdDest = query.serviceIdDest;
     where.chuId = query.chuId;
     if (query.patientId) {
       where.patientId = query.patientId;
