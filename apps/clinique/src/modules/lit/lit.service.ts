@@ -180,6 +180,11 @@ export class LitService {
                 // [Fix] Renvoyer l'etat exeatable persiste pour que le toggle du
                 // plan des lits survive a la navigation / au rechargement.
                 exeatable: episode.exeatable ?? false,
+                // Service d'origine + séjour précédent (29/11/2026) : la Chirurgie
+                // distingue les patients ORL qu'elle héberge (origine ORL, sans
+                // séjour précédent) de ses patients transférés.
+                serviceIdSource: episode.serviceIdSource ?? null,
+                episodePrecedentId: episode.episodePrecedentId ?? null,
                 patient: (episode.patient as Record<string, unknown>) ?? null,
               }
             : null;
