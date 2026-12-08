@@ -36,6 +36,7 @@ import { AccueilPatientApiService } from '../../infrastructure/http-clients/accu
 import { DossierPatientApiService } from '../../infrastructure/http-clients/dossier-patient-api.service';
 import { KafkaService } from '../../infrastructure/kafka/kafka.service';
 import { DemuniSortieService } from './demuni-sortie.service';
+import { SoinsSortieService } from './soins-sortie.service';
 import { buildEpisodeId } from '../../common/utils/ids';
 import { NotificationApiService } from '../../infrastructure/http-clients/notification-api.service';
 import { DemandeEntity, StatutDemande } from '../../domain/entities/demande.entity';
@@ -56,6 +57,7 @@ export class HospitalisationService {
     private readonly kafkaService: KafkaService,
     private readonly notificationApi: NotificationApiService,
     private readonly demuniSortie: DemuniSortieService,
+    private readonly soinsSortie: SoinsSortieService,
   ) {}
 
   private readonly logger = new Logger(HospitalisationService.name);
@@ -101,6 +103,8 @@ export class HospitalisationService {
     });
 
     const saved = await this.hospitalisationRepository.save(entity);
+
+    void this.soinsSortie.apresAdmission(saved.patientId, saved.chuId);
 
     await this.notifierStatsMisesAJour(saved, 'admission');
 
@@ -271,6 +275,7 @@ export class HospitalisationService {
 
     if (saved.modeSortie !== ModeSortie.TRANSFERT_INTERNE) {
       void this.demuniSortie.apresSortie(saved.patientId, saved.chuId);
+      void this.soinsSortie.apresSortie(saved);
     }
 
     return saved;

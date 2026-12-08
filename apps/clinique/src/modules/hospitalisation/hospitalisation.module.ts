@@ -8,6 +8,7 @@ import { LitEntity } from '../../domain/entities/lit.entity';
 import { HospitalisationResolver } from './hospitalisation.resolver';
 import { HospitalisationService } from './hospitalisation.service';
 import { DemuniSortieService } from './demuni-sortie.service';
+import { SoinsSortieService } from './soins-sortie.service';
 import { AccueilApiModule } from '../../infrastructure/http-clients/accueil-api.module';
 import { DossierPatientApiModule } from '../../infrastructure/http-clients/dossier-patient-api.module';
 import { KafkaModule } from '../../infrastructure/kafka/kafka.module';
@@ -22,7 +23,7 @@ import { NotificationApiModule } from '../../infrastructure/http-clients/notific
     TypeOrmModule.forFeature([HospitalisationEpisodeEntity, LitEntity, ChambreEntity, DemandeEntity]),
   ],
   controllers: [HospitalisationController],
-  providers: [HospitalisationService, HospitalisationResolver, DemuniSortieService],
+  providers: [HospitalisationService, HospitalisationResolver, DemuniSortieService, SoinsSortieService],
   exports: [HospitalisationService, DemuniSortieService],
 })
 export class HospitalisationModule {}
