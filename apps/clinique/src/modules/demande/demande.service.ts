@@ -1,10 +1,11 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
-import { FindOptionsWhere, In, Repository } from "typeorm";
+import { FindOptionsWhere, In, IsNull, LessThanOrEqual, MoreThanOrEqual, Repository } from "typeorm";
 import {
   DemandeEntity,
   StatutDemande,
@@ -59,8 +60,25 @@ export class DemandeService {
       },
       order: { createdAt: "DESC" },
     });
-    if (existingPending) {
-      return existingPending;
+    if (existingPending && !(await this.estDejaServie(existingPending))) {
+      const motif = input.motif;
+      const infoComplementaire = input.infoComplementaire ?? null;
+      if (existingPending.motif === motif && existingPending.infoComplementaire === infoComplementaire) {
+        return existingPending;
+      }
+      // Nouvelle demande pour le meme patient avant toute reponse : elle remplace
+      // l'ancienne, sinon le service verrait un motif qui n'est plus le bon.
+      await this.demandeRepository.update(existingPending.id, {
+        motif,
+        infoComplementaire,
+        episodeSourceId: input.episodeSourceId ?? existingPending.episodeSourceId ?? null,
+        createdBy: input.createdBy,
+        createdAt: new Date(),
+        statut: StatutDemande.EN_ATTENTE,
+      });
+      const remplacee = await this.findById(existingPending.id);
+      await this.notifierNouvelleDemande(remplacee);
+      return remplacee;
     }
 
     // Le service destination n'est pas porte par le token : on le valide
@@ -89,6 +107,8 @@ export class DemandeService {
       // Renseigne uniquement pour une demande generee par un transfert interne.
       episodeSourceId: input.episodeSourceId ?? null,
       createdBy: input.createdBy,
+      // Meme horloge que les sejours, auxquels la demande est comparee.
+      createdAt: new Date(),
     });
 
     const saved = await this.demandeRepository.save(entity);
@@ -101,6 +121,11 @@ export class DemandeService {
       if (acceptee) return acceptee;
     }
 
+    await this.notifierNouvelleDemande(saved);
+    return saved;
+  }
+
+  private async notifierNouvelleDemande(saved: DemandeEntity): Promise<void> {
     // Un transfert interne est annonce comme tel (et non comme une simple demande).
     const estTransfert = !!saved.episodeSourceId;
 
@@ -124,8 +149,30 @@ export class DemandeService {
         episodeSourceId: saved.episodeSourceId ?? null,
       },
     });
+  }
 
-    return saved;
+  /**
+   * Demande restee « en attente » alors que son hospitalisation a eu lieu :
+   * sejour commence apres elle dans le service, ou patient heberge ailleurs
+   * a la demande de ce service (ORL -> Chirurgie). Elle ne doit plus servir.
+   */
+  private async estDejaServie(demande: DemandeEntity): Promise<boolean> {
+    const { patientId, chuId, serviceIdDest, createdAt } = demande;
+    if (await this.hospitalisationService.aEuSejourDepuis(patientId, serviceIdDest, chuId, createdAt)) {
+      return true;
+    }
+    return (
+      (await this.demandeRepository.count({
+        where: {
+          patientId,
+          chuId,
+          serviceIdSource: serviceIdDest,
+          episodeSourceId: IsNull(),
+          statut: StatutDemande.ACCEPTE,
+          createdAt: MoreThanOrEqual(createdAt),
+        },
+      })) > 0
+    );
   }
 
   /**
@@ -280,6 +327,23 @@ export class DemandeService {
         demande.serviceIdDest,
         demande.chuId,
       );
+      // Deja acceptee et patient sorti depuis : ne pas rouvrir une ancienne
+      // hospitalisation (avec son ancien motif). Il faut une nouvelle demande.
+      if (
+        !episode &&
+        demande.statut === StatutDemande.ACCEPTE &&
+        (await this.hospitalisationService.aEuSejourDepuis(
+          demande.patientId,
+          demande.serviceIdDest,
+          demande.chuId,
+          demande.createdAt,
+          true,
+        ))
+      ) {
+        throw new ConflictException(
+          "Cette hospitalisation est terminée. Faites une nouvelle demande pour ce patient.",
+        );
+      }
       if (!episode) {
         episode = await this.hospitalisationService.createEpisode(
           {
@@ -319,6 +383,21 @@ export class DemandeService {
       await this.demandeRepository.save(demande);
     if (episode) {
       saved.episode = episode;
+      // Hebergement (ORL -> Chirurgie) : la demande recue par le service
+      // demandeur est satisfaite, elle ne doit plus rester « en attente ».
+      if (!demande.episodeSourceId) {
+        await this.demandeRepository.update(
+          {
+            patientId: demande.patientId,
+            chuId: demande.chuId,
+            serviceIdDest: demande.serviceIdSource,
+            episodeSourceId: IsNull(),
+            statut: In([StatutDemande.EN_ATTENTE, StatutDemande.CONSULTEE]),
+            createdAt: LessThanOrEqual(demande.createdAt),
+          },
+          { statut: StatutDemande.ACCEPTE, updatedBy: input.updatedBy },
+        );
+      }
     }
 
     if (input.statut === StatutDemande.ACCEPTE) {

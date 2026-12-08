@@ -748,6 +748,25 @@ export class HospitalisationService {
     });
   }
 
+  /**
+   * Un sejour du patient dans ce service a-t-il commence depuis cette date ?
+   * `ouTermine` : compte aussi un sejour commence avant mais termine depuis.
+   */
+  async aEuSejourDepuis(
+    patientId: string,
+    serviceIdDest: string,
+    chuId: string,
+    date: Date,
+    ouTermine = false,
+  ): Promise<boolean> {
+    const base = { patientId, serviceIdDest, chuId };
+    const where: FindOptionsWhere<HospitalisationEpisodeEntity>[] = [
+      { ...base, dateAdmission: MoreThanOrEqual(date) },
+    ];
+    if (ouTermine) where.push({ ...base, dateSortie: MoreThanOrEqual(date) });
+    return (await this.hospitalisationRepository.count({ where })) > 0;
+  }
+
   async assignLit(input: AttributeLitDto): Promise<HospitalisationEpisodeEntity> {
     const episode = await this.findActiveEpisode(
       input.patientId,
