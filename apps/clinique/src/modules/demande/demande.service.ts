@@ -19,6 +19,7 @@ import { buildEpisodeId } from "../../common/utils/ids";
 import { ServiceChuApiService } from "../../infrastructure/http-clients/service-chu-api.service";
 import { NotificationApiService } from "../../infrastructure/http-clients/notification-api.service";
 import { HospitalisationService } from "../hospitalisation/hospitalisation.service";
+import { DemuniSortieService } from "../hospitalisation/demuni-sortie.service";
 
 /**
  * Service des Urgences : une demande qui lui est adressee est acceptee d'office
@@ -42,6 +43,7 @@ export class DemandeService {
     private readonly serviceChuApi: ServiceChuApiService,
     private readonly notificationApi: NotificationApiService,
     private readonly hospitalisationService: HospitalisationService,
+    private readonly demuniSortie: DemuniSortieService,
   ) {}
 
   async create(input: CreateDemandeDto): Promise<DemandeEntity> {
@@ -363,6 +365,10 @@ export class DemandeService {
           motifRefus: input.motifRefus ?? null,
         },
       });
+      // Transfert interne refusé : le patient n'a plus de séjour en cours.
+      if (demande.episodeSourceId) {
+        void this.demuniSortie.apresSortie(demande.patientId, demande.chuId);
+      }
     }
 
     return saved;

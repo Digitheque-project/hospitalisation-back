@@ -35,6 +35,7 @@ import {
 import { AccueilPatientApiService } from '../../infrastructure/http-clients/accueil-patient-api.service';
 import { DossierPatientApiService } from '../../infrastructure/http-clients/dossier-patient-api.service';
 import { KafkaService } from '../../infrastructure/kafka/kafka.service';
+import { DemuniSortieService } from './demuni-sortie.service';
 import { buildEpisodeId } from '../../common/utils/ids';
 import { NotificationApiService } from '../../infrastructure/http-clients/notification-api.service';
 import { DemandeEntity, StatutDemande } from '../../domain/entities/demande.entity';
@@ -54,6 +55,7 @@ export class HospitalisationService {
     private readonly dossierPatientApi: DossierPatientApiService,
     private readonly kafkaService: KafkaService,
     private readonly notificationApi: NotificationApiService,
+    private readonly demuniSortie: DemuniSortieService,
   ) {}
 
   private readonly logger = new Logger(HospitalisationService.name);
@@ -266,6 +268,10 @@ export class HospitalisationService {
     // Best-effort : la cloture est deja persistee, une panne notification/demande
     // ne doit jamais faire echouer la sortie.
     await this.notifierTransfertInterne(saved);
+
+    if (saved.modeSortie !== ModeSortie.TRANSFERT_INTERNE) {
+      void this.demuniSortie.apresSortie(saved.patientId, saved.chuId);
+    }
 
     return saved;
   }
