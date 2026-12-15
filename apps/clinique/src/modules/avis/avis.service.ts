@@ -52,6 +52,7 @@ export class AvisService {
   private readonly logger = new Logger(AvisService.name);
 
   async create(input: CreateAvisDto): Promise<AvisEntity> {
+    if (input.externe) return this.createExterne(input);
     // Le service destinataire n'est pas porte par le token : on le valide
     // via le service CHU externe (via GATEWAY_URL).
     // Validation best-effort : ne bloque pas la creation si le service CHU
@@ -131,6 +132,91 @@ export class AvisService {
     return saved;
   }
 
+  /**
+   * Avis demandé à l'extérieur du CHU : aucun service consulté dans le CHU,
+   * donc aucune notification. Le service demandeur saisira lui-même la
+   * réponse reçue (voir saisirReponseExterne).
+   */
+  private async createExterne(input: CreateAvisDto): Promise<AvisEntity> {
+    const destinataire = input.destinataireExterne?.trim();
+    if (!destinataire) {
+      throw new BadRequestException(
+        "Indiquez le médecin ou l'établissement consulté à l'extérieur.",
+      );
+    }
+    if (!input.motif?.trim()) {
+      throw new BadRequestException(
+        "Le motif de la demande d'avis est obligatoire.",
+      );
+    }
+    const urgence = input.urgence ?? UrgenceAvis.NORMAL;
+    const createdAt = new Date();
+    const entity = this.avisRepository.create({
+      id: buildAvisId({ chuId: input.chuId, createdAt }),
+      motif: input.motif.trim(),
+      patientId: input.patientId,
+      serviceIdSource: input.serviceIdSource,
+      // Pas de service consulté : la colonne (obligatoire) reprend le demandeur ;
+      // les listes « reçus » excluent les avis extérieurs.
+      serviceIdDest: input.serviceIdSource,
+      chuId: input.chuId,
+      urgence,
+      statut: StatutAvis.EN_ATTENTE,
+      infoComplementaire: input.infoComplementaire ?? null,
+      dateEcheanceReponse: this.computeEcheance(urgence, createdAt),
+      createdBy: input.createdBy,
+      externe: true,
+      destinataireExterne: destinataire,
+    });
+    try {
+      return await this.avisRepository.save(entity);
+    } catch (err) {
+      if (err instanceof QueryFailedError) {
+        throw new BadRequestException(
+          `Impossible d'enregistrer l'avis : ${err.message}`,
+        );
+      }
+      throw err;
+    }
+  }
+
+  /**
+   * Réponse d'un avis extérieur, saisie par le service demandeur : l'avis
+   * passe à REPONDUE, signé au nom du consultant extérieur, et vaut lecture.
+   */
+  async saisirReponseExterne(
+    id: string,
+    reponse: string,
+    acteurId: string,
+    chuId?: string,
+  ): Promise<AvisEntity> {
+    const avis = await this.findById(id, chuId);
+    if (!avis.externe) {
+      throw new BadRequestException(
+        "Cette demande d'avis a été adressée à un service du CHU : la réponse vient de ce service.",
+      );
+    }
+    const texte = reponse?.trim();
+    if (!texte) {
+      throw new BadRequestException("La réponse reçue est obligatoire.");
+    }
+    if (avis.statut === StatutAvis.CLOTUREE) {
+      throw new BadRequestException("Cette demande d'avis est clôturée.");
+    }
+    avis.reponse = texte;
+    avis.updatedBy = acteurId;
+    if (avis.statut !== StatutAvis.REPONDUE) {
+      avis.statut = StatutAvis.REPONDUE;
+      this.horodater(avis, StatutAvis.REPONDUE, acteurId, {
+        nom: avis.destinataireExterne ?? undefined,
+        fonction: "Avis extérieur",
+      });
+    }
+    avis.dateLectureReponse = avis.dateLectureReponse ?? new Date();
+    avis.reponseLuePar = avis.reponseLuePar ?? acteurId ?? null;
+    return this.avisRepository.save(avis);
+  }
+
   async findById(id: string, chuId?: string): Promise<AvisEntity> {
     const where: FindOptionsWhere<AvisEntity> = chuId ? { id, chuId } : { id };
     const avis = await this.avisRepository.findOne({ where });
@@ -150,6 +236,8 @@ export class AvisService {
     }
     if (query.serviceIdDest) {
       where.serviceIdDest = query.serviceIdDest;
+      // Un avis extérieur n'est jamais « reçu » par un service du CHU.
+      where.externe = false;
     }
     if (query.patientId) {
       where.patientId = query.patientId;
@@ -187,6 +275,7 @@ export class AvisService {
   async countNonLus(serviceIdDest: string, chuId?: string): Promise<number> {
     const where: FindOptionsWhere<AvisEntity> = {
       serviceIdDest,
+      externe: false,
       statut: StatutAvis.EN_ATTENTE,
     };
     if (chuId) {
@@ -208,6 +297,7 @@ export class AvisService {
   ): Promise<AvisEntity[]> {
     const where: FindOptionsWhere<AvisEntity> = {
       serviceIdDest,
+      externe: false,
       statut: StatutAvis.EN_ATTENTE,
     };
     if (chuId) {
@@ -291,7 +381,8 @@ export class AvisService {
 
     // Notifications best-effort selon la transition de statut.
     // Contrairement a une demande d'hospitalisation, aucun episode n'est cree.
-    if (nouveauStatut !== undefined && nouveauStatut !== ancienStatut) {
+    // Avis extérieur : personne à prévenir dans le CHU.
+    if (!saved.externe && nouveauStatut !== undefined && nouveauStatut !== ancienStatut) {
       await this.notifierTransition(saved, nouveauStatut);
     }
 
@@ -328,6 +419,7 @@ export class AvisService {
     avis.dateLectureReponse = new Date();
     avis.reponseLuePar = lecteurId ?? null;
     const saved = await this.avisRepository.save(avis);
+    if (saved.externe) return saved;
 
     await this.notifyDest(saved, {
       title: "Votre avis a ete lu",

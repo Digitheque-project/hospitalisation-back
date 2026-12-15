@@ -23,6 +23,7 @@ import {
   UpdateAvisDto,
   AvisQuery,
   MarquerAvisConsulteesDto,
+  ReponseAvisExterneDto,
 } from "./avis.dto";
 import { AvisService } from "./avis.service";
 import { Permissions } from "../../common/auth/decorators/permissions.decorator";
@@ -164,6 +165,25 @@ export class AvisController {
     @Query("chuId") chuId?: string,
   ) {
     return this.avisService.accuserReceptionReponse(id, userId, chuId);
+  }
+
+  @Patch(":id/reponse-externe")
+  @Permissions("avis:update")
+  @ApiOperation({
+    summary: "Saisir la réponse d'un avis demandé à l'extérieur du CHU",
+    description:
+      "Le service demandeur enregistre l'avis reçu du médecin ou de " +
+      "l'établissement extérieur : la demande passe à REPONDUE.",
+  })
+  @ApiParam({ name: "id", description: "Identifiant avis" })
+  @ApiQuery({ name: "chuId", required: false })
+  saisirReponseExterne(
+    @Param("id") id: string,
+    @Body() body: ReponseAvisExterneDto,
+    @CurrentUser("userId", new ParseUUIDPipe({ version: "4" })) userId: string,
+    @Query("chuId") chuId?: string,
+  ) {
+    return this.avisService.saisirReponseExterne(id, body.reponse, userId, chuId);
   }
 
   @Patch(":id")

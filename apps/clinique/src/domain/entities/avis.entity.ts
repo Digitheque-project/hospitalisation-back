@@ -204,6 +204,19 @@ export class AvisEntity {
   @Column({ type: 'varchar', length: 120, nullable: true })
   repondeurFonction?: string | null;
 
+  /**
+   * Avis demandé à l'extérieur du CHU : pas de service consulté, la réponse est
+   * saisie par le service demandeur (serviceIdDest = serviceIdSource).
+   */
+  @Field(() => Boolean)
+  @Column({ type: 'boolean', default: false })
+  externe: boolean;
+
+  /** Médecin ou établissement consulté à l'extérieur. */
+  @Field(() => String, { nullable: true })
+  @Column({ type: 'varchar', length: 200, nullable: true })
+  destinataireExterne?: string | null;
+
   /** Praticien du service demandeur qui a lu le compte-rendu. */
   @Field(() => String, { nullable: true })
   @Column({ type: 'uuid', nullable: true })

@@ -1,6 +1,6 @@
 import { Field, InputType } from "@nestjs/graphql";
 import { ApiProperty } from "@nestjs/swagger";
-import { IsEnum, IsOptional, IsString, IsUUID, Length } from "class-validator";
+import { IsBoolean, IsEnum, IsOptional, IsString, IsUUID, Length } from "class-validator";
 import { StatutAvis, UrgenceAvis } from "../../domain/entities/avis.entity";
 
 @InputType()
@@ -70,6 +70,27 @@ export class CreateAvisDto {
   @IsString()
   @Length(1, 120)
   createdBy: string;
+
+  @Field(() => Boolean, { nullable: true })
+  @ApiProperty({ required: false, description: "Avis demandé à l'extérieur du CHU" })
+  @IsOptional()
+  @IsBoolean()
+  externe?: boolean;
+
+  @Field(() => String, { nullable: true })
+  @ApiProperty({ required: false, example: "Dr Rakoto, cardiologue (clinique privée)" })
+  @IsOptional()
+  @IsString()
+  @Length(1, 200)
+  destinataireExterne?: string;
+}
+
+/** Réponse d'un avis extérieur, saisie par le service demandeur. */
+export class ReponseAvisExterneDto {
+  @ApiProperty({ description: "Avis reçu de l'extérieur" })
+  @IsString()
+  @Length(1, 20000)
+  reponse: string;
 }
 
 @InputType()
